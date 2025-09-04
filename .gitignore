@@ -1,0 +1,25 @@
+# Node
+node_modules
+dist
+
+# Python
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+coverage.xml
+
+# Env
+.env
+
+# IDE
+.vscode
+.idea
+
+# Docker
+**/.venv
+*.log
+*.sqlite
+pgdata
+

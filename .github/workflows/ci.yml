@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: testops
+          POSTGRES_PASSWORD: testops
+          POSTGRES_DB: testops
+        options: >-
+          --health-cmd "pg_isready -U testops" --health-interval 5s --health-timeout 5s --health-retries 5
+        ports: ["5432:5432"]
+    env:
+      DATABASE_URL: postgresql+psycopg2://testops:testops@localhost:5432/testops
+      POSTGRES_USER: testops
+      POSTGRES_PASSWORD: testops
+      POSTGRES_DB: testops
+      AI_SERVICE_URL: http://localhost:8081
+      OLLAMA_URL: http://localhost:11434
+      OLLAMA_MODEL: llama3
+      SECRET_KEY: ci_secret
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      VITE_API_BASE: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python deps (backend)
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov mypy black ruff
+
+      - name: Lint/Typecheck/Test (backend)
+        working-directory: backend
+        run: |
+          ruff check .
+          black --check .
+          mypy .
+          pytest --cov=app --cov-report=xml
+
+      - name: Install Python deps (ai-analysis)
+        working-directory: ai-analysis
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov mypy black ruff
+
+      - name: Lint/Typecheck/Test (ai-analysis)
+        working-directory: ai-analysis
+        run: |
+          ruff check .
+          black --check .
+          mypy .
+          pytest --cov=app --cov-report=xml
+
+      - name: Install Python deps (test-runner)
+        working-directory: test-runner
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest mypy black ruff
+
+      - name: Lint/Typecheck/Test (test-runner)
+        working-directory: test-runner
+        run: |
+          ruff check .
+          black --check .
+          mypy .
+          pytest -q
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install JS deps
+        working-directory: frontend
+        run: |
+          npm ci
+
+      - name: Lint/Typecheck (frontend)
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Build images
+        run: |
+          docker build -t testops-ai/backend:ci ./backend
+          docker build -t testops-ai/ai-analysis:ci ./ai-analysis
+          docker build -t testops-ai/test-runner:ci ./test-runner
+          docker build -t testops-ai/frontend:ci ./frontend
+
